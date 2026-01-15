@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CRUD Tareas Académicas</title>
+  <style>
+    body{font-family:Arial,Helvetica,sans-serif;margin:0;background:#f1f5f9}
+    header{background:#1e293b;color:#fff;padding:16px;text-align:center}
+    .container{max-width:1200px;margin:auto;padding:16px}
+
+    form{background:#fff;padding:16px;border-radius:10px;margin-bottom:20px;box-shadow:0 4px 10px rgba(0,0,0,.1)}
+    form h2{margin-top:0}
+    .row{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+    .row.full{grid-template-columns:1fr}
+    label{font-size:.85rem;color:#334155}
+    input,select,textarea{width:100%;padding:8px;border-radius:8px;border:1px solid #cbd5e1}
+    textarea{resize:vertical;min-height:70px}
+    button{padding:10px 14px;border:none;border-radius:8px;cursor:pointer}
+    .save{background:#22c55e;color:#fff;margin-top:10px}
+
+    .filters{display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap}
+
+    .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+    @media(max-width:900px){.grid{grid-template-columns:repeat(2,1fr)}}
+    @media(max-width:600px){.grid{grid-template-columns:1fr}}
+
+    .card{background:#fff;border-radius:14px;padding:14px;position:relative;box-shadow:0 4px 10px rgba(0,0,0,.1);transition:.2s}
+    .card:hover{transform:translateY(-3px)}
+    .date{font-weight:bold;color:#2563eb}
+    .title{font-size:1.1rem;margin:6px 0}
+    .desc{color:#475569;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+    .badges{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+    .badge{font-size:.7rem;padding:4px 8px;border-radius:999px;color:#fff}
+    .low{background:#22c55e}
+    .medium{background:#f59e0b}
+    .high{background:#ef4444}
+    .status{background:#64748b}
+    .actions{position:absolute;right:10px;bottom:10px;display:flex;gap:8px}
+    .edit{background:#3b82f6;color:#fff}
+    .delete{background:#ef4444;color:#fff}
+    .view{background:#0f172a;color:#fff;margin-top:6px}
+
+    .modal{position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center}
+    .modal-content{background:#fff;padding:20px;border-radius:12px;max-width:500px;width:90%}
+  </style>
+</head>
+<body>
+<header>
+  <h1>CRUD de Tareas Académicas</h1>
+</header>
+
+<div class="container">
+
+<form id="taskForm">
+  <h2 id="formTitle">Nueva tarea</h2>
+  <input type="hidden" id="taskId" />
+  <div class="row">
+    <div><label>Fecha de entrega</label><input type="date" id="fecha" required></div>
+    <div><label>Materia / Área</label><input type="text" id="materia" required></div>
+  </div>
+  <div class="row">
+    <div><label>Prioridad</label>
+      <select id="prioridad">
+        <option>Baja</option>
+        <option>Media</option>
+        <option>Alta</option>
+      </select>
+    </div>
+    <div><label>Título</label><input type="text" id="titulo" required></div>
+  </div>
+  <div class="row full">
+    <div><label>Descripción</label><textarea id="descripcion"></textarea></div>
+  </div>
+  <button class="save" type="submit">Guardar</button>
+</form>
+
+<div class="filters">
+  <select id="filterPrioridad">
+    <option value="">Filtrar prioridad</option>
+    <option>Baja</option><option>Media</option><option>Alta</option>
+  </select>
+  <select id="orderBy">
+    <option value="">Ordenar</option>
+    <option value="fecha">Fecha</option>
+    <option value="prioridad">Prioridad</option>
+  </select>
+</div>
+
+<div id="cards" class="grid"></div>
+</div>
+
+<div class="modal" id="modal">
+  <div class="modal-content">
+    <h3 id="modalTitle"></h3>
+    <p id="modalBody"></p>
+    <button onclick="closeModal()">Cerrar</button>
+  </div>
+</div>
+
+<script>
+let tareas = JSON.parse(localStorage.getItem('tareas')) || [];
+const cards = document.getElementById('cards');
+
+function guardar(){
+  localStorage.setItem('tareas', JSON.stringify(tareas));
+  render();
+}
+
+function estadoTarea(fecha){
+  const hoy = new Date().toISOString().split('T')[0];
+  if(fecha < hoy) return 'Retrasada';
+  return 'Pendiente';
+}
+
+function render(){
+  cards.innerHTML = '';
+  let lista = [...tareas];
+
+  const fp = filterPrioridad.value;
+  if(fp) lista = lista.filter(t => t.prioridad === fp);
+
+  const ob = orderBy.value;
+  if(ob === 'fecha') lista.sort((a,b)=>a.fecha.localeCompare(b.fecha));
+  if(ob === 'prioridad'){
+    const w={Alta:1,Media:2,Baja:3};
+    lista.sort((a,b)=>w[a.prioridad]-w[b.prioridad]);
+  }
+
+  lista.forEach(t => {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = `
+      <div class="date">${t.fecha}</div>
+      <div class="badges">
+        <span class="badge ${t.prioridad==='Alta'?'high':t.prioridad==='Media'?'medium':'low'}">${t.prioridad}</span>
+        <span class="badge status">${t.estado}</span>
+      </div>
+      <div class="title">${t.titulo}</div>
+      <div class="desc">${t.descripcion}</div>
+      <button class="view">Ver más</button>
+      <div class="actions">
+        <button class="edit">Editar</button>
+        <button class="delete">Eliminar</button>
+      </div>`;
+
+    card.querySelector('.edit').onclick = () => editar(t.id);
+    card.querySelector('.delete').onclick = () => eliminar(t.id);
+    card.querySelector('.view').onclick = () => verMas(t);
+    cards.appendChild(card);
+  });
+}
+
+function editar(id){
+  const t = tareas.find(x=>x.id===id);
+  taskId.value = t.id;
+  fecha.value = t.fecha;
+  materia.value = t.materia;
+  prioridad.value = t.prioridad;
+  titulo.value = t.titulo;
+  descripcion.value = t.descripcion;
+  formTitle.textContent = 'Editar tarea';
+}
+
+function eliminar(id){
+  if(confirm('¿Eliminar esta tarea?')){
+    tareas = tareas.filter(t=>t.id!==id);
+    guardar();
+  }
+}
+
+function verMas(t){
+  modalTitle.textContent = t.titulo;
+  modalBody.innerHTML = `<strong>Materia:</strong> ${t.materia}<br><strong>Fecha:</strong> ${t.fecha}<br><strong>Descripción:</strong><br>${t.descripcion}`;
+  modal.style.display='flex';
+}
+
+function closeModal(){ modal.style.display='none'; }
+
+ taskForm.onsubmit = e => {
+  e.preventDefault();
+  const data = {
+    id: taskId.value || crypto.randomUUID(),
+    fecha: fecha.value,
+    materia: materia.value,
+    prioridad: prioridad.value,
+    titulo: titulo.value,
+    descripcion: descripcion.value,
+    estado: estadoTarea(fecha.value)
+  };
+
+  if(taskId.value){
+    tareas = tareas.map(t=>t.id===data.id?data:t);
+  } else {
+    tareas.push(data);
+  }
+
+  taskForm.reset();
+  taskId.value='';
+  formTitle.textContent='Nueva tarea';
+  guardar();
+ };
+
+filterPrioridad.onchange = render;
+orderBy.onchange = render;
+
+render();
+</script>
+</body>
+</html>
